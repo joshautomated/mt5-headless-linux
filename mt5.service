@@ -1,0 +1,22 @@
+# /etc/systemd/system/mt5.service : one terminal that comes back by itself after a crash or a restart of the server.
+# Change User and the paths, then: sudo systemctl daemon-reload && sudo systemctl enable --now mt5
+[Unit]
+Description=MetaTrader 5 without a screen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mt5
+Environment=MT5_HOME=/opt/mt5
+Environment=MT5_DISPLAY=:78
+ExecStart=/opt/mt5-headless-linux/mt5-start /opt/mt5/start.ini
+Restart=always
+RestartSec=60
+KillMode=mixed
+TimeoutStopSec=20
+# On a small server: MetaTrader may use this much and no more, the rest of the machine stays alive.
+MemoryHigh=700M
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

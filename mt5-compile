@@ -1,0 +1,10 @@
+#!/bin/bash
+# mt5-compile FILE.mq5 : compiles one MQL5 file with MetaEditor and prints what MetaEditor says.
+# Ends with 0 only when the .ex5 is really there (MetaEditor's own exit code does not tell you).
+. "$(dirname "$(realpath "$0")")/mt5-env"
+SRC=$(realpath "${1:?mt5-compile FILE.mq5}"); [ -f "$SRC" ] || die "no such file: $SRC"
+LOG="${SRC%.*}.log"; OUT="${SRC%.*}.ex5"
+screen_on; rm -f "$OUT" "$LOG"
+timeout 300 "$WINE" "$MT5_HOME/MetaEditor64.exe" /portable "/compile:$(win "$SRC")" "/include:$(win "$MT5_HOME/MQL5")" "/log:$(win "$LOG")" >/dev/null 2>&1
+text "$LOG" | grep -vE ': information: |^\s*$' | tail -40
+[ -s "$OUT" ] && echo "OK $OUT" || { echo "NOT BUILT"; exit 1; }

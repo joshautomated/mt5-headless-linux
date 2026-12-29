@@ -1,0 +1,32 @@
+#!/bin/bash
+# mt5-backtest JOB.ini [MINUTES] : runs one Strategy Tester job without a screen. The report lands beside the job file.
+# JOB.ini is a normal MetaTrader start file with a [Tester] section, see example.ini.
+. "$(dirname "$(realpath "$0")")/mt5-env"
+JOB=$(realpath "${1:?mt5-backtest JOB.ini [MINUTES]}"); MIN=${2:-60}; NAME=$(basename "${JOB%.*}"); RUN="$MT5_HOME/headless-job.ini"
+[ -f "$JOB" ] || die "no such file: $JOB"
+for p in $(pgrep -f terminal64.exe); do [ "$(readlink /proc/$p/cwd)" = "$(realpath "$MT5_HOME")" ] && die "a terminal is already running in $MT5_HOME. Two cannot share one folder."; done
+value() { grep -i "^$1=" "$JOB" | tail -1 | cut -d= -f2- | tr -d '\r'; }
+EXPERT=$(value Expert); [ -n "$EXPERT" ] || die "the job names no Expert="
+
+# MetaTrader remembers the last settings of every robot and uses them again without a word.
+# A job that names no ExpertParameters= should run on the robot's own defaults, so the memory is put aside.
+KEEP="$MT5_HOME/MQL5/Profiles/Tester/$(basename "${EXPERT//\\//}" .ex5).set"
+[ -n "$(value ExpertParameters)" ] || { [ -f "$KEEP" ] && mv "$KEEP" "$KEEP.before-headless"; }
+
+mkdir -p "$MT5_HOME/reports"; rm -f "$MT5_HOME/reports/$NAME".*
+umask 077   # the job can hold a login: only you may read the copy, and it is gone after the start
+{ grep -viE '^(Report|ReplaceReport|ShutdownTerminal|UseLocal|UseRemote|UseCloud|Visual)=' "$JOB" | tr -d '\r'
+  printf '\nReport=reports\\%s\nReplaceReport=1\nShutdownTerminal=1\nUseLocal=1\nUseRemote=0\nUseCloud=0\nVisual=0\n' "$NAME"; } | sed 's/$/\r/' > "$RUN"; umask 022
+trap 'rm -f "$RUN"' EXIT
+screen_on; cd "$MT5_HOME" || exit 2
+( sleep 60; rm -f "$RUN" ) &
+timeout "$((MIN * 60))" "$WINE" terminal64.exe /portable "/config:$(win "$RUN")" >/dev/null 2>&1; CODE=$?
+REPORT=$(ls "$MT5_HOME/reports/$NAME".htm* 2>/dev/null | head -1)
+if [ -z "$REPORT" ]; then
+  [ "$CODE" = 124 ] && echo "stopped after $MIN minutes"
+  echo "NO REPORT. The last lines of the journal:"; text "$(ls -t "$MT5_HOME"/logs/*.log | head -1)" | cut -f3- | tail -8; exit 1
+fi
+cp "$MT5_HOME/reports/$NAME"* "$(dirname "$JOB")/"
+text "$REPORT" | tr '\n' ' ' | sed 's/<\/t[dr]>/\n/g; s/<[^>]*>//g' | sed 's/^ *//; s/ *$//' | grep -v '^$' | awk '
+  /^(Total Net Profit|Profit Factor|Total Trades|Equity Drawdown Maximal|History Quality|Bars):$/ { k = $0; getline; print k, $0 }'
+echo "OK $(dirname "$JOB")/$(basename "$REPORT")"

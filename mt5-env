@@ -1,0 +1,15 @@
+# Settings for the three scripts. Change them here, or set them in the environment before you call a script.
+export WINEPREFIX="${WINEPREFIX:-$HOME/.mt5}"                                   # the Wine folder MetaTrader was installed into
+MT5_HOME="${MT5_HOME:-$WINEPREFIX/drive_c/Program Files/MetaTrader 5}"          # the folder with terminal64.exe
+WINE="${WINE:-$(command -v wine || echo /opt/wine-stable/bin/wine)}"
+export DISPLAY="${MT5_DISPLAY:-:77}"                                            # the number of the virtual screen
+export WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d"   # no .NET and browser questions, no menu entries
+
+die() { echo "$*" >&2; exit 2; }
+[ -f "$MT5_HOME/terminal64.exe" ] || die "terminal64.exe is not in $MT5_HOME (set MT5_HOME)"
+command -v Xvfb >/dev/null || die "Xvfb is missing: sudo apt install xvfb"
+
+# A screen that exists only in memory. MetaTrader draws its windows there and never notices.
+screen_on() { [ -e "/tmp/.X11-unix/X${DISPLAY#:}" ] || { Xvfb "$DISPLAY" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 2; }; }
+win() { printf 'Z:%s' "$(realpath -m "$1" | tr '/' '\\')"; }                   # /srv/a b.ini  ->  Z:\srv\a b.ini
+text() { iconv -f UTF-16 -t UTF-8 -c "$1" 2>/dev/null | tr -d '\r'; }           # MetaTrader writes its logs and reports in UTF-16

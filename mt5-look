@@ -1,0 +1,4 @@
+#!/bin/bash
+# mt5-look [PICTURE.png] : what is on the invisible screen right now? (needs: sudo apt install imagemagick)
+. "$(dirname "$(realpath "$0")")/mt5-env"
+import -window root "${1:-mt5.png}" && echo "OK ${1:-mt5.png}"

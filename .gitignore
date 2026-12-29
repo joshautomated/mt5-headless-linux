@@ -1,0 +1,7 @@
+*.ini
+!example.ini
+!start-example.ini
+*.htm
+*.png
+*.log
+*.ex5

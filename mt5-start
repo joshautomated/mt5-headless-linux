@@ -1,0 +1,9 @@
+#!/bin/bash
+# mt5-start [START.ini] : keeps one terminal running, for a robot on a demo or live account. Made for systemd (mt5.service).
+# START.ini signs in, opens a chart and puts the robot on it, see start-example.ini.
+. "$(dirname "$(realpath "$0")")/mt5-env"
+SERVER="$(dirname "$(realpath "$WINE")")/wineserver"
+trap '"$SERVER" -k; exit 0' TERM INT        # without this, stopping the service takes a minute and a half
+screen_on; cd "$MT5_HOME" || exit 2
+"$WINE" terminal64.exe /portable ${1:+"/config:$(win "$1")"} >/dev/null 2>&1 & wait $!
+"$SERVER" -w & wait $!                      # Live Update restarts the terminal: stay until really nothing is left
