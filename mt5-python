@@ -1,0 +1,24 @@
+#!/bin/bash
+# mt5-python SCRIPT.py [arguments] : runs a Python script with the MetaTrader5 package, beside the terminal that mt5-start keeps open.
+# mt5-python --add NAME ...        : adds packages, for example scipy
+# mt5-python --bridge              : keeps a door open for Linux's own Python, see linux-python/MetaTrader5.py
+# The package exists for Windows only. So the first call puts a Windows Python into the Wine folder, without an installer.
+. "$(dirname "$(realpath "$0")")/mt5-env"
+V="${MT5_PYTHON_VERSION:-3.12.10}"; PY="${MT5_PYTHON:-$WINEPREFIX/python}"; SITE="$PY/Lib/site-packages"
+add() { python3 -m pip install -q --upgrade --target "$SITE" --platform win_amd64 --python-version "${V%.*}" --only-binary=:all: "$@" || die "pip could not add: $* (sudo apt install python3-pip)"; }
+
+if [ ! -s "$PY/python.exe" ]; then
+  mkdir -p "$SITE"; Z=$(mktemp); trap 'rm -f "$Z"' EXIT
+  curl -fsSL -o "$Z" "https://www.python.org/ftp/python/$V/python-$V-embed-amd64.zip" && python3 -m zipfile -e "$Z" "$PY" || die "Python $V did not arrive from python.org"
+  N=$(echo "${V%.*}" | tr -d .); printf 'python%s.zip\n.\nLib\\site-packages\nimport site\n' "$N" > "$PY/python$N._pth"   # lets it find the packages
+  add MetaTrader5 pandas; rm -f "$Z"; echo "Windows Python $V is ready in $PY" >&2
+fi
+if [ "${1:-}" = --add ]; then shift; add "$@"; exit; fi
+if [ "${1:-}" = --bridge ]; then
+  K="$HOME/.mt5-bridge"; [ -s "$K" ] || (umask 077; head -c 24 /dev/urandom | base64 > "$K")     # only you can read the key
+  export MT5_BRIDGE_KEY="$(cat "$K")"; set -- "$(dirname "$(realpath "$0")")/linux-python/bridge.py"
+fi
+
+S=$(realpath "${1:?mt5-python SCRIPT.py}"); [ -f "$S" ] || die "no such file: $S"; shift
+screen_on; cd "$(dirname "$S")" || exit 2
+exec env PYTHONIOENCODING=utf-8 PYTHONUNBUFFERED=1 "$WINE" "$PY/python.exe" "$(win "$S")" "$@"
